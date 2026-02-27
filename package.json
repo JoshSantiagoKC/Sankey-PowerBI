@@ -1,0 +1,44 @@
+{
+  "name": "powerbi-sankey",
+  "description": "Power BI custom Sankey visual with D3-based bezier flow ribbons.",
+  "version": "1.0.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JoshSantiagoKC/Sankey-PowerBI.git"
+  },
+  "author": "Josh Santiago <joshsantiago@users.noreply.github.com>",
+  "homepage": "https://github.com/JoshSantiagoKC/Sankey-PowerBI#readme",
+  "bugs": {
+    "url": "https://github.com/JoshSantiagoKC/Sankey-PowerBI/issues"
+  },
+  "keywords": [
+    "powerbi",
+    "custom-visual",
+    "sankey",
+    "d3"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "pbiviz": "pbiviz",
+    "start": "pbiviz start",
+    "package": "pbiviz package",
+    "lint": "npx eslint ."
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@types/d3": "7.4.3",
+    "@types/d3-sankey": "0.12.4",
+    "d3": "7.9.0",
+    "d3-sankey": "0.12.3",
+    "powerbi-visuals-api": "~5.3.0",
+    "powerbi-visuals-utils-formattingmodel": "6.0.4"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^8.8.0",
+    "eslint": "^9.11.1",
+    "eslint-plugin-powerbi-visuals": "^1.0.0",
+    "typescript": "5.5.4"
+  }
+}

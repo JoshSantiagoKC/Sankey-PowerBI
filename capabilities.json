@@ -1,0 +1,430 @@
+{
+    "dataRoles": [
+        {
+            "displayName": "Source",
+            "name": "source",
+            "kind": "Grouping"
+        },
+        {
+            "displayName": "Target",
+            "name": "target",
+            "kind": "Grouping"
+        },
+        {
+            "displayName": "Value",
+            "name": "value",
+            "kind": "Measure"
+        },
+        {
+            "displayName": "Source Layer",
+            "name": "sourceLayer",
+            "kind": "Grouping"
+        },
+        {
+            "displayName": "Target Layer",
+            "name": "targetLayer",
+            "kind": "Grouping"
+        }
+    ],
+    "objects": {
+        "layout": {
+            "displayName": "Layout",
+            "properties": {
+                "nodeWidth": {
+                    "displayName": "Node width",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "nodeSpacing": {
+                    "displayName": "Node spacing",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "columnSpacing": {
+                    "displayName": "Column spacing",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "canvasInset": {
+                    "displayName": "Canvas inset",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "marginTop": {
+                    "displayName": "Margin top",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "marginRight": {
+                    "displayName": "Margin right",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "marginBottom": {
+                    "displayName": "Margin bottom",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "marginLeft": {
+                    "displayName": "Margin left",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "nodeAlignment": {
+                    "displayName": "Node alignment",
+                    "type": {
+                        "enumeration": [
+                            {
+                                "value": "left",
+                                "displayName": "Left"
+                            },
+                            {
+                                "value": "center",
+                                "displayName": "Center"
+                            },
+                            {
+                                "value": "right",
+                                "displayName": "Right"
+                            },
+                            {
+                                "value": "justify",
+                                "displayName": "Justify"
+                            }
+                        ]
+                    }
+                },
+                "enableLayering": {
+                    "displayName": "Enable node layering",
+                    "type": {
+                        "bool": true
+                    }
+                }
+            }
+        },
+        "nodes": {
+            "displayName": "Nodes",
+            "properties": {
+                "minNodeHeight": {
+                    "displayName": "Min node height",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "nodeCornerRadius": {
+                    "displayName": "Node corner radius",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "nodeOpacity": {
+                    "displayName": "Node opacity",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "nodeBorderWidth": {
+                    "displayName": "Node border width",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "nodeBorderOpacity": {
+                    "displayName": "Node border opacity",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "useSingleNodeColor": {
+                    "displayName": "Single node color",
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "singleNodeColor": {
+                    "displayName": "Node color",
+                    "type": {
+                        "fill": {
+                            "solid": {
+                                "color": true
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "links": {
+            "displayName": "Links",
+            "properties": {
+                "linkOpacity": {
+                    "displayName": "Link opacity",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "useBezier": {
+                    "displayName": "Bezier links",
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "linkCurvature": {
+                    "displayName": "Link curvature",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "ribbonScale": {
+                    "displayName": "Ribbon thickness",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "minRibbonHeight": {
+                    "displayName": "Min ribbon height",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "useSingleLinkColor": {
+                    "displayName": "Single link color",
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "singleLinkColor": {
+                    "displayName": "Link color",
+                    "type": {
+                        "fill": {
+                            "solid": {
+                                "color": true
+                            }
+                        }
+                    }
+                },
+                "colorByTarget": {
+                    "displayName": "Color by target node",
+                    "type": {
+                        "bool": true
+                    }
+                }
+            }
+        },
+        "labels": {
+            "displayName": "Labels",
+            "properties": {
+                "showNodeLabels": {
+                    "displayName": "Show labels",
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "labelFontFamily": {
+                    "displayName": "Font",
+                    "type": {
+                        "formatting": {
+                            "fontFamily": true
+                        }
+                    }
+                },
+                "labelFontSize": {
+                    "displayName": "Size",
+                    "type": {
+                        "formatting": {
+                            "fontSize": true
+                        }
+                    }
+                },
+                "labelPosition": {
+                    "displayName": "Position",
+                    "type": {
+                        "enumeration": [
+                            {
+                                "value": "outside",
+                                "displayName": "Outside"
+                            },
+                            {
+                                "value": "inside",
+                                "displayName": "Inside"
+                            }
+                        ]
+                    }
+                },
+                "decimalPlaces": {
+                    "displayName": "Decimal places",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "valuePrefix": {
+                    "displayName": "Prefix",
+                    "type": {
+                        "text": true
+                    }
+                },
+                "valueSuffix": {
+                    "displayName": "Suffix",
+                    "type": {
+                        "text": true
+                    }
+                },
+                "labelOffset": {
+                    "displayName": "Outside offset",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "labelCornerRadius": {
+                    "displayName": "Corner radius",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "labelPaddingX": {
+                    "displayName": "Padding X",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "labelPaddingY": {
+                    "displayName": "Padding Y",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "showLabelBackground": {
+                    "displayName": "Label background",
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "labelBackgroundOpacity": {
+                    "displayName": "Background opacity",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "labelTextColor": {
+                    "displayName": "Text color",
+                    "type": {
+                        "fill": {
+                            "solid": {
+                                "color": true
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "colors": {
+            "displayName": "Colors",
+            "properties": {
+                "backgroundColor": {
+                    "displayName": "Background",
+                    "type": {
+                        "fill": {
+                            "solid": {
+                                "color": true
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "advanced": {
+            "displayName": "Advanced",
+            "properties": {
+                "maxLabelWidth": {
+                    "displayName": "Max label width",
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "labelColumnReserve": {
+                    "displayName": "Label column reserve",
+                    "type": {
+                        "numeric": true
+                    }
+                }
+            }
+        }
+    },
+    "dataViewMappings": [
+        {
+            "conditions": [
+                {
+                    "source": {
+                        "max": 1
+                    },
+                    "target": {
+                        "max": 1
+                    },
+                    "value": {
+                        "max": 1
+                    },
+                    "sourceLayer": {
+                        "max": 1
+                    },
+                    "targetLayer": {
+                        "max": 1
+                    }
+                }
+            ],
+            "categorical": {
+                "categories": {
+                    "select": [
+                        {
+                            "for": {
+                                "in": "source"
+                            },
+                            "dataReductionAlgorithm": {
+                                "top": {}
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "target"
+                            },
+                            "dataReductionAlgorithm": {
+                                "top": {}
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "sourceLayer"
+                            },
+                            "dataReductionAlgorithm": {
+                                "top": {}
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "targetLayer"
+                            },
+                            "dataReductionAlgorithm": {
+                                "top": {}
+                            }
+                        }
+                    ]
+                },
+                "values": {
+                    "select": [
+                        {
+                            "bind": {
+                                "to": "value"
+                            }
+                        }
+                    ]
+                }
+            }
+        }
+    ],
+    "privileges": []
+}
