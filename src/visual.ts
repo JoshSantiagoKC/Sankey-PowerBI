@@ -19,12 +19,14 @@ import "./../style/visual.less";
 import DataView = powerbi.DataView;
 import DataViewCategorical = powerbi.DataViewCategorical;
 import DataViewCategoryColumn = powerbi.DataViewCategoryColumn;
+import DataViewObjects = powerbi.DataViewObjects;
+import DataViewValueColumn = powerbi.DataViewValueColumn;
 import VisualConstructorOptions = powerbi.extensibility.visual.VisualConstructorOptions;
 import VisualUpdateOptions = powerbi.extensibility.visual.VisualUpdateOptions;
 import IVisual = powerbi.extensibility.visual.IVisual;
 import IVisualHost = powerbi.extensibility.visual.IVisualHost;
 
-import { VisualFormattingSettingsModel } from "./settings";
+import { DynamicColorEntry, VisualFormattingSettingsModel } from "./settings";
 
 type NodeAlignmentMode = "left" | "center" | "right" | "justify";
 type LabelPositionMode = "outside" | "inside";
@@ -99,12 +101,14 @@ interface SankeyChartSettings {
     showLabelBackground: boolean;
     labelBackgroundOpacity: number;
     labelTextColor: string;
+    showBackground: boolean;
     backgroundColor: string;
     maxLabelWidth: number;
     labelColumnReserve: number;
 }
 
 export class Visual implements IVisual {
+    private readonly nodeIdSeparator = "__LAYER__";
     private target: HTMLElement;
     private host: IVisualHost;
     private root: Selection<HTMLDivElement, unknown, null, undefined>;
@@ -137,6 +141,25 @@ export class Visual implements IVisual {
 
     public update(options: VisualUpdateOptions): void {
         const dataView = options.dataViews?.[0];
+
+        // First pass: populate with existing entries to read current node color overrides.
+        // This ensures link default colors are stable (based on the user-set node color, not
+        // a raw palette color that can shift when data shape changes).
+        if (dataView) {
+            this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(
+                VisualFormattingSettingsModel,
+                dataView
+            );
+        }
+        const firstPassSettings = this.getChartSettings();
+        const nodeColorOverridesForDefaults = firstPassSettings.useSingleNodeColor
+            ? new Map<string, string>()
+            : this.formattingSettings.nodeColorsCard.getColorMap();
+
+        // Second pass: rebuild dynamic entries with stable link defaults, then re-populate.
+        const dynamicColors = this.buildDynamicColorEntries(dataView, nodeColorOverridesForDefaults);
+        VisualFormattingSettingsModel.setDynamicColorEntries(dynamicColors.nodeEntries, dynamicColors.linkEntries);
+
         if (dataView) {
             this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(
                 VisualFormattingSettingsModel,
@@ -151,7 +174,7 @@ export class Visual implements IVisual {
         this.root
             .style("width", `${width}px`)
             .style("height", `${height}px`)
-            .style("background", settings.backgroundColor);
+            .style("background", settings.showBackground ? settings.backgroundColor : "transparent");
         this.svg.attr("width", width).attr("height", height);
 
         const extracted = this.extractData(dataView);
@@ -161,7 +184,14 @@ export class Visual implements IVisual {
             return;
         }
 
-        const graph = this.buildGraph(extracted, width, height, settings);
+        const nodeColorOverrides = settings.useSingleNodeColor
+            ? new Map<string, string>()
+            : this.formattingSettings.nodeColorsCard.getColorMap();
+        const linkColorOverrides = settings.useSingleLinkColor
+            ? new Map<string, string>()
+            : this.formattingSettings.linkColorsCard.getColorMap();
+
+        const graph = this.buildGraph(extracted, width, height, settings, nodeColorOverrides);
         if (!graph) {
             this.clearChart();
             this.emptyState.style("display", "flex");
@@ -169,7 +199,7 @@ export class Visual implements IVisual {
         }
 
         this.emptyState.style("display", "none");
-        this.renderLinks(graph, settings);
+        this.renderLinks(graph, settings, linkColorOverrides);
         this.renderNodes(graph, settings);
         this.renderLabels(graph, settings);
     }
@@ -182,6 +212,140 @@ export class Visual implements IVisual {
         this.linkGroup.selectAll("*").remove();
         this.nodeGroup.selectAll("*").remove();
         this.labelGroup.selectAll("*").remove();
+    }
+
+    private buildDynamicColorEntries(dataView?: DataView, nodeColorOverrides?: Map<string, string>): { nodeEntries: DynamicColorEntry[]; linkEntries: DynamicColorEntry[] } {
+        const empty = { nodeEntries: [] as DynamicColorEntry[], linkEntries: [] as DynamicColorEntry[] };
+        const categorical: DataViewCategorical | undefined = dataView?.categorical;
+        const categories = categorical?.categories;
+        const values = categorical?.values;
+
+        if (!categories || categories.length === 0 || !values || values.length === 0) {
+            return empty;
+        }
+
+        const sourceCategory = this.getCategoryByRole(categories, "source");
+        const targetCategory = this.getCategoryByRole(categories, "target");
+        const sourceLayerCategory = this.getCategoryByRole(categories, "sourceLayer");
+        const targetLayerCategory = this.getCategoryByRole(categories, "targetLayer");
+        const valueColumn = values.find((column) => Boolean(column.source.roles?.value));
+
+        if (!sourceCategory || !targetCategory || !valueColumn) {
+            return empty;
+        }
+
+        const lengths = [
+            sourceCategory.values.length,
+            targetCategory.values.length,
+            valueColumn.values.length
+        ];
+
+        if (sourceLayerCategory) {
+            lengths.push(sourceLayerCategory.values.length);
+        }
+
+        if (targetLayerCategory) {
+            lengths.push(targetLayerCategory.values.length);
+        }
+
+        const rowCount = Math.min(...lengths);
+        const nodeEntriesById = new Map<string, DynamicColorEntry>();
+        const linkEntriesByKey = new Map<string, DynamicColorEntry>();
+
+        const upsertNodeEntry = (
+            nodeId: string,
+            nodeName: string,
+            nodeLayer: string | undefined,
+            category: DataViewCategoryColumn,
+            rowIndex: number,
+            objectColor: string | undefined
+        ): void => {
+            const existing = nodeEntriesById.get(nodeId);
+            if (existing) {
+                if (objectColor) {
+                    existing.defaultColor = objectColor;
+                    existing.hasOverride = true;
+                }
+                return;
+            }
+
+            const selectionId = this.host.createSelectionIdBuilder().withCategory(category, rowIndex).createSelectionId();
+            nodeEntriesById.set(nodeId, {
+                key: nodeId,
+                displayName: this.formatNodeDisplayName(nodeName, nodeLayer),
+                defaultColor: objectColor ?? this.host.colorPalette.getColor(nodeId).value,
+                hasOverride: Boolean(objectColor),
+                selector: selectionId.getSelector()
+            });
+        };
+
+        for (let index = 0; index < rowCount; index++) {
+            const source = this.toRequiredText(sourceCategory.values[index]);
+            const target = this.toRequiredText(targetCategory.values[index]);
+            const value = Number(valueColumn.values[index]);
+            const sourceLayer = this.toOptionalText(sourceLayerCategory?.values[index]);
+            const targetLayer = this.toOptionalText(targetLayerCategory?.values[index]);
+            const sourceNodeId = this.buildNodeId(source, sourceLayer);
+            const targetNodeId = this.buildNodeId(target, targetLayer);
+
+            if (!source || !target || !Number.isFinite(value) || value <= 0) {
+                continue;
+            }
+
+            const sourceNodeObjectColor = this.getCategoryObjectColor(sourceCategory, index, "nodeColors", "fill");
+            const targetNodeObjectColor = this.getCategoryObjectColor(targetCategory, index, "nodeColors", "fill");
+            upsertNodeEntry(sourceNodeId, source, sourceLayer, sourceCategory, index, sourceNodeObjectColor);
+            upsertNodeEntry(targetNodeId, target, targetLayer, targetCategory, index, targetNodeObjectColor);
+
+            const defaultLinkColor = targetNodeObjectColor ?? nodeColorOverrides?.get(targetNodeId) ?? this.host.colorPalette.getColor(targetNodeId).value;
+
+            const linkKey = `${source}|||${target}|||${sourceLayer ?? ""}|||${targetLayer ?? ""}`;
+            const linkObjectColor = this.firstDefinedColor(
+                this.getCategoryObjectColor(sourceCategory, index, "linkColors", "fill"),
+                this.getCategoryObjectColor(targetCategory, index, "linkColors", "fill"),
+                this.getCategoryObjectColor(sourceLayerCategory, index, "linkColors", "fill"),
+                this.getCategoryObjectColor(targetLayerCategory, index, "linkColors", "fill"),
+                this.getValueObjectColor(valueColumn, index, "linkColors", "fill")
+            );
+
+            const existingLink = linkEntriesByKey.get(linkKey);
+            if (existingLink) {
+                if (linkObjectColor) {
+                    existingLink.defaultColor = linkObjectColor;
+                    existingLink.hasOverride = true;
+                }
+                continue;
+            }
+
+            if (!existingLink) {
+                const linkSelectorBuilder = this.host
+                    .createSelectionIdBuilder()
+                    .withCategory(sourceCategory, index)
+                    .withCategory(targetCategory, index);
+
+                if (sourceLayerCategory) {
+                    linkSelectorBuilder.withCategory(sourceLayerCategory, index);
+                }
+
+                if (targetLayerCategory) {
+                    linkSelectorBuilder.withCategory(targetLayerCategory, index);
+                }
+
+                const selectionId = linkSelectorBuilder.createSelectionId();
+                linkEntriesByKey.set(linkKey, {
+                    key: linkKey,
+                    displayName: this.formatLinkDisplayName(source, target, sourceLayer, targetLayer),
+                    defaultColor: linkObjectColor ?? defaultLinkColor,
+                    hasOverride: Boolean(linkObjectColor),
+                    selector: selectionId.getSelector()
+                });
+            }
+        }
+
+        return {
+            nodeEntries: Array.from(nodeEntriesById.values()),
+            linkEntries: Array.from(linkEntriesByKey.values())
+        };
     }
 
     private extractData(dataView?: DataView): ExtractedSankeyData {
@@ -228,6 +392,8 @@ export class Visual implements IVisual {
             const value = Number(valueColumn.values[index]);
             const sourceLayer = this.toOptionalText(sourceLayerCategory?.values[index]);
             const targetLayer = this.toOptionalText(targetLayerCategory?.values[index]);
+            const sourceNodeId = this.buildNodeId(source, sourceLayer);
+            const targetNodeId = this.buildNodeId(target, targetLayer);
 
             if (!source || !target || !Number.isFinite(value) || value <= 0) {
                 continue;
@@ -249,7 +415,7 @@ export class Visual implements IVisual {
                 continue;
             }
 
-            aggregate.set(key, { source, target, value, key, sourceLayer, targetLayer });
+            aggregate.set(key, { source: sourceNodeId, target: targetNodeId, value, key, sourceLayer, targetLayer });
         }
 
         return { links: Array.from(aggregate.values()), layerSequence };
@@ -259,7 +425,8 @@ export class Visual implements IVisual {
         extracted: ExtractedSankeyData,
         width: number,
         height: number,
-        settings: SankeyChartSettings
+        settings: SankeyChartSettings,
+        nodeColorOverrides: Map<string, string>
     ): SankeyGraph<SankeyNodeDatum, SankeyLinkDatum> | null {
         const bounds = this.getChartBounds(width, height, settings);
         if (!bounds) {
@@ -292,11 +459,14 @@ export class Visual implements IVisual {
 
         const layerIndexByName = this.buildLayerOrder(extracted.layerSequence);
         const nodes: SankeyNodeDatum[] = Array.from(nodeMetaById.entries()).map(([id, meta]) => {
-            const layer = this.pickDominantLayer(meta.layerCounts, layerIndexByName);
+            const identity = this.parseNodeId(id);
+            const layer = identity.layer ?? this.pickDominantLayer(meta.layerCounts, layerIndexByName);
             return {
                 id,
-                name: id,
-                color: settings.useSingleNodeColor ? settings.singleNodeColor : this.host.colorPalette.getColor(id).value,
+                name: identity.name,
+                color: settings.useSingleNodeColor
+                    ? settings.singleNodeColor
+                    : (nodeColorOverrides.get(id) ?? this.host.colorPalette.getColor(id).value),
                 order: meta.order,
                 layer,
                 layerIndex: layer ? layerIndexByName.get(layer) : undefined
@@ -307,7 +477,7 @@ export class Visual implements IVisual {
             .nodeId((node) => node.id)
             .nodeAlign(this.getAlignment(settings.nodeAlignment))
             .nodeWidth(settings.nodeWidth)
-            .nodePadding(settings.nodeSpacing)
+            .nodePadding(settings.columnSpacing)
             .iterations(48)
             .extent([[bounds.x0, bounds.y0], [bounds.x1, bounds.y1]]);
 
@@ -320,7 +490,11 @@ export class Visual implements IVisual {
         return graph;
     }
 
-    private renderLinks(graph: SankeyGraph<SankeyNodeDatum, SankeyLinkDatum>, settings: SankeyChartSettings): void {
+    private renderLinks(
+        graph: SankeyGraph<SankeyNodeDatum, SankeyLinkDatum>,
+        settings: SankeyChartSettings,
+        linkColorOverrides: Map<string, string>
+    ): void {
         const sortedLinks = [...graph.links].sort(
             (first, second) => this.getLinkRenderWidth(second, settings) - this.getLinkRenderWidth(first, settings)
         );
@@ -333,7 +507,7 @@ export class Visual implements IVisual {
             .attr("d", (link) => (settings.useBezier
                 ? this.getBezierRibbonPath(link, settings)
                 : this.getLinearRibbonPath(link, settings)))
-            .attr("fill", (link) => this.resolveLinkColor(link, settings))
+            .attr("fill", (link) => this.resolveLinkColor(link, settings, linkColorOverrides))
             .attr("fill-opacity", settings.linkOpacity);
     }
 
@@ -467,13 +641,25 @@ export class Visual implements IVisual {
         return `M${sourceX},${topS}L${targetX},${topT}L${targetX},${botT}L${sourceX},${botS}Z`;
     }
 
-    private resolveLinkColor(link: SankeyLink<SankeyNodeDatum, SankeyLinkDatum>, settings: SankeyChartSettings): string {
+    private resolveLinkColor(
+        link: SankeyLink<SankeyNodeDatum, SankeyLinkDatum>,
+        settings: SankeyChartSettings,
+        linkColorOverrides: Map<string, string>
+    ): string {
         if (settings.useSingleLinkColor) {
             return settings.singleLinkColor;
         }
+
         const sourceNode = link.source as SankeyNode<SankeyNodeDatum, SankeyLinkDatum>;
         const targetNode = link.target as SankeyNode<SankeyNodeDatum, SankeyLinkDatum>;
-        return settings.colorByTarget ? targetNode.color : sourceNode.color;
+        const nodeBasedColor = settings.colorByTarget ? targetNode.color : sourceNode.color;
+
+        const overrideColor = linkColorOverrides.get(link.key);
+        if (overrideColor && !this.colorsEqual(overrideColor, nodeBasedColor)) {
+            return overrideColor;
+        }
+
+        return nodeBasedColor;
     }
 
     private getLinkRenderWidth(link: SankeyLink<SankeyNodeDatum, SankeyLinkDatum>, settings: SankeyChartSettings): number {
@@ -526,7 +712,12 @@ export class Visual implements IVisual {
 
         const availableWidth = Math.max(1, bounds.x1 - bounds.x0);
         if (columns.length === 1) {
-            const x = bounds.x0 + ((availableWidth - settings.nodeWidth) / 2);
+            let x = bounds.x0;
+            if (settings.nodeAlignment === "center" || settings.nodeAlignment === "justify") {
+                x = bounds.x0 + ((availableWidth - settings.nodeWidth) / 2);
+            } else if (settings.nodeAlignment === "right") {
+                x = bounds.x1 - settings.nodeWidth;
+            }
             nodesByColumn.get(columns[0])?.forEach((node) => {
                 node.x0 = x;
                 node.x1 = x + settings.nodeWidth;
@@ -535,9 +726,15 @@ export class Visual implements IVisual {
         }
 
         const maxGap = Math.max(1, (availableWidth - settings.nodeWidth) / (columns.length - 1));
-        const gap = this.clamp(settings.columnSpacing, 1, maxGap);
+        const requestedGap = this.clamp(settings.nodeSpacing, 1, maxGap);
+        const gap = settings.nodeAlignment === "justify" ? maxGap : requestedGap;
         const usedWidth = settings.nodeWidth + (gap * (columns.length - 1));
-        const startX = bounds.x0 + ((availableWidth - usedWidth) / 2);
+        let startX = bounds.x0;
+        if (settings.nodeAlignment === "center") {
+            startX = bounds.x0 + ((availableWidth - usedWidth) / 2);
+        } else if (settings.nodeAlignment === "right") {
+            startX = bounds.x1 - usedWidth;
+        }
 
         columns.forEach((column, orderIndex) => {
             const x = startX + (orderIndex * gap);
@@ -564,7 +761,7 @@ export class Visual implements IVisual {
             const desiredHeights = baseHeights.map((height) => Math.max(height, settings.minNodeHeight));
             const extras = desiredHeights.map((height, index) => Math.max(0, height - baseHeights[index]));
             const extraTotal = extras.reduce((sum, value) => sum + value, 0);
-            const desiredSpacing = nodes.length > 1 ? settings.nodeSpacing : 0;
+            const desiredSpacing = nodes.length > 1 ? settings.columnSpacing : 0;
 
             let heights = [...desiredHeights];
             let spacing = desiredSpacing;
@@ -628,6 +825,90 @@ export class Visual implements IVisual {
         return selected;
     }
 
+    private buildNodeId(name: string, layer?: string): string {
+        return layer ? `${name}${this.nodeIdSeparator}${layer}` : name;
+    }
+
+    private parseNodeId(nodeId: string): { name: string; layer?: string } {
+        const separatorIndex = nodeId.lastIndexOf(this.nodeIdSeparator);
+        if (separatorIndex < 0) {
+            return { name: nodeId };
+        }
+
+        const name = nodeId.slice(0, separatorIndex);
+        const layer = nodeId.slice(separatorIndex + this.nodeIdSeparator.length);
+        return { name, layer: layer.length > 0 ? layer : undefined };
+    }
+
+    private formatNodeDisplayName(name: string, layer?: string): string {
+        return layer ? `${name} [${layer}]` : name;
+    }
+
+    private formatLinkDisplayName(source: string, target: string, sourceLayer?: string, targetLayer?: string): string {
+        const sourceLabel = this.formatNodeDisplayName(source, sourceLayer);
+        const targetLabel = this.formatNodeDisplayName(target, targetLayer);
+        return `${sourceLabel} -> ${targetLabel}`;
+    }
+
+    private getCategoryObjectColor(
+        category: DataViewCategoryColumn | undefined,
+        index: number,
+        objectName: string,
+        propertyName: string
+    ): string | undefined {
+        const objects = category?.objects?.[index];
+        return this.getObjectFillColor(objects, objectName, propertyName);
+    }
+
+    private getValueObjectColor(
+        valueColumn: DataViewValueColumn | undefined,
+        index: number,
+        objectName: string,
+        propertyName: string
+    ): string | undefined {
+        const objects = valueColumn?.objects?.[index];
+        return this.getObjectFillColor(objects, objectName, propertyName);
+    }
+
+    private getObjectFillColor(
+        objects: DataViewObjects | undefined,
+        objectName: string,
+        propertyName: string
+    ): string | undefined {
+        const propertyValue = objects?.[objectName]?.[propertyName] as unknown;
+        if (!propertyValue || typeof propertyValue !== "object") {
+            return undefined;
+        }
+
+        const fillValue = propertyValue as { solid?: { color?: unknown }; value?: unknown };
+        if (fillValue.solid && typeof fillValue.solid.color === "string" && fillValue.solid.color.length > 0) {
+            return fillValue.solid.color;
+        }
+
+        if (typeof fillValue.value === "string" && fillValue.value.length > 0) {
+            return fillValue.value;
+        }
+
+        return undefined;
+    }
+
+    private firstDefinedColor(...colors: Array<string | undefined>): string | undefined {
+        return colors.find((color) => typeof color === "string" && color.length > 0);
+    }
+
+    private colorsEqual(first: string, second: string): boolean {
+        const firstParsed = d3Color(first);
+        const secondParsed = d3Color(second);
+
+        if (firstParsed && secondParsed) {
+            const firstRgb = firstParsed.rgb();
+            const secondRgb = secondParsed.rgb();
+            return firstRgb.r === secondRgb.r && firstRgb.g === secondRgb.g && firstRgb.b === secondRgb.b;
+        }
+
+        return first.trim().toLowerCase() === second.trim().toLowerCase();
+    }
+
     private getCategoryByRole(categories: DataViewCategoryColumn[] | undefined, role: string): DataViewCategoryColumn | undefined {
         if (!categories) {
             return undefined;
@@ -688,14 +969,14 @@ export class Visual implements IVisual {
 
         return {
             nodeWidth: this.clamp(layout.nodeWidth.value, 6, 64),
-            nodeSpacing: this.clamp(layout.nodeSpacing.value, 0, 120),
-            columnSpacing: this.clamp(layout.columnSpacing.value, 1, 500),
+            nodeSpacing: this.clamp(layout.nodeSpacing.value, 1, 600),
+            columnSpacing: this.clamp(layout.columnSpacing.value, 0, 120),
             canvasInset: this.clamp(layout.canvasInset.value, 0, 400),
             marginTop: this.clamp(layout.marginTop.value, 0, 300),
             marginRight: this.clamp(layout.marginRight.value, 0, 300),
             marginBottom: this.clamp(layout.marginBottom.value, 0, 300),
             marginLeft: this.clamp(layout.marginLeft.value, 0, 300),
-            nodeAlignment: this.toAlignmentMode(this.readEnumValue(layout.nodeAlignment.value, "center")),
+            nodeAlignment: this.toAlignmentMode(this.readEnumValue(layout.nodeAlignment.value, "justify")),
             enableLayering: layout.enableLayering.value,
             minNodeHeight: this.clamp(nodes.minNodeHeight.value, 1, 240),
             nodeCornerRadius: this.clamp(nodes.nodeCornerRadius.value, 0, 20),
@@ -726,6 +1007,7 @@ export class Visual implements IVisual {
             showLabelBackground: labels.showLabelBackground.value,
             labelBackgroundOpacity: this.clamp(labels.labelBackgroundOpacity.value, 0, 1),
             labelTextColor: readColor(labels.labelTextColor.value, "#112332"),
+            showBackground: colors.showBackground.value,
             backgroundColor: readColor(colors.backgroundColor.value, "#eef1f3"),
             maxLabelWidth: this.clamp(advanced.maxLabelWidth.value, 40, 640),
             labelColumnReserve: this.clamp(advanced.labelColumnReserve.value, 0, 360)

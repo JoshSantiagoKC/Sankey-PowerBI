@@ -4,7 +4,7 @@
     "displayName": "Sankey Diagram",
     "guid": "sankeyD1825674671340099344B97AA3D48FC4",
     "visualClassName": "Visual",
-    "version": "1.0.0.0",
+    "version": "1.3.6.1",
     "description": "Custom Sankey visual with D3-style bezier flow ribbons for Power BI.",
     "supportUrl": "https://community.powerbi.com",
     "gitHubUrl": "https://github.com/JoshSantiagoKC/Sankey-PowerBI"

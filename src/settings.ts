@@ -29,9 +29,37 @@
 import powerbi from "powerbi-visuals-api";
 import { formattingSettings } from "powerbi-visuals-utils-formattingmodel";
 
+import data = powerbi.data;
 import FormattingSettingsCard = formattingSettings.SimpleCard;
 import FormattingSettingsSlice = formattingSettings.Slice;
 import FormattingSettingsModel = formattingSettings.Model;
+
+export interface DynamicColorEntry {
+    key: string;
+    displayName: string;
+    defaultColor: string;
+    hasOverride: boolean;
+    selector: data.Selector;
+}
+
+class KeyedColorPicker extends formattingSettings.ColorPicker {
+    public readonly key: string;
+    public readonly hasOverride: boolean;
+    public readonly baseColor: string;
+
+    constructor(entry: DynamicColorEntry) {
+        super({
+            name: "fill",
+            displayName: entry.displayName,
+            value: { value: entry.defaultColor },
+            selector: entry.selector
+        });
+
+        this.key = entry.key;
+        this.hasOverride = entry.hasOverride;
+        this.baseColor = entry.defaultColor;
+    }
+}
 
 class LayoutCardSettings extends FormattingSettingsCard {
     nodeWidth = new formattingSettings.Slider({
@@ -43,49 +71,49 @@ class LayoutCardSettings extends FormattingSettingsCard {
     nodeSpacing = new formattingSettings.Slider({
         name: "nodeSpacing",
         displayName: "Node spacing",
-        value: 28
+        value: 120
     });
 
     columnSpacing = new formattingSettings.Slider({
         name: "columnSpacing",
-        displayName: "Column spacing",
-        value: 220
+        displayName: "Row spacing",
+        value: 18
     });
 
     canvasInset = new formattingSettings.Slider({
         name: "canvasInset",
         displayName: "Canvas inset",
-        value: 48
+        value: 8
     });
 
     marginTop = new formattingSettings.NumUpDown({
         name: "marginTop",
         displayName: "Margin top",
-        value: 8
+        value: 0
     });
 
     marginRight = new formattingSettings.NumUpDown({
         name: "marginRight",
         displayName: "Margin right",
-        value: 8
+        value: 0
     });
 
     marginBottom = new formattingSettings.NumUpDown({
         name: "marginBottom",
         displayName: "Margin bottom",
-        value: 8
+        value: 0
     });
 
     marginLeft = new formattingSettings.NumUpDown({
         name: "marginLeft",
         displayName: "Margin left",
-        value: 8
+        value: 0
     });
 
     nodeAlignment = new formattingSettings.ItemDropdown({
         name: "nodeAlignment",
         displayName: "Node alignment",
-        value: { value: "center", displayName: "Center" },
+        value: { value: "justify", displayName: "Justify" },
         items: [
             { value: "left", displayName: "Left" },
             { value: "center", displayName: "Center" },
@@ -172,7 +200,7 @@ class NodesCardSettings extends FormattingSettingsCard {
     ];
 
     onPreProcess(): void {
-        this.singleNodeColor.visible = this.useSingleNodeColor.value;
+        this.singleNodeColor.visible = true;
     }
 }
 
@@ -222,7 +250,7 @@ class LinksCardSettings extends FormattingSettingsCard {
     colorByTarget = new formattingSettings.ToggleSwitch({
         name: "colorByTarget",
         displayName: "Color by target node",
-        value: false
+        value: true
     });
 
     name: string = "links";
@@ -240,7 +268,7 @@ class LinksCardSettings extends FormattingSettingsCard {
 
     onPreProcess(): void {
         this.linkCurvature.visible = this.useBezier.value;
-        this.singleLinkColor.visible = this.useSingleLinkColor.value;
+        this.singleLinkColor.visible = true;
         this.colorByTarget.visible = !this.useSingleLinkColor.value;
     }
 }
@@ -374,6 +402,12 @@ class LabelsCardSettings extends FormattingSettingsCard {
 }
 
 class ColorsCardSettings extends FormattingSettingsCard {
+    showBackground = new formattingSettings.ToggleSwitch({
+        name: "showBackground",
+        displayName: "Show background",
+        value: false
+    });
+
     backgroundColor = new formattingSettings.ColorPicker({
         name: "backgroundColor",
         displayName: "Background",
@@ -382,7 +416,73 @@ class ColorsCardSettings extends FormattingSettingsCard {
 
     name: string = "colors";
     displayName: string = "Colors";
-    slices: Array<FormattingSettingsSlice> = [this.backgroundColor];
+    slices: Array<FormattingSettingsSlice> = [this.showBackground, this.backgroundColor];
+
+    onPreProcess(): void {
+        this.backgroundColor.visible = this.showBackground.value;
+    }
+}
+
+class NodeColorsCardSettings extends FormattingSettingsCard {
+    private colorPickers: KeyedColorPicker[];
+
+    constructor() {
+        super();
+        this.colorPickers = VisualFormattingSettingsModel.nodeColorEntries.map((entry) => new KeyedColorPicker(entry));
+        this.slices = this.colorPickers;
+        this.visible = this.colorPickers.length > 0;
+    }
+
+    name: string = "nodeColors";
+    displayName: string = "Node colors";
+    slices: Array<FormattingSettingsSlice> = [];
+
+    getColorMap(): Map<string, string> {
+        const colors = new Map<string, string>();
+        this.colorPickers.forEach((picker) => {
+            const currentColor = picker.value?.value;
+            if (!currentColor) {
+                return;
+            }
+
+            const changedFromBase = currentColor.toLowerCase() !== picker.baseColor.toLowerCase();
+            if (picker.hasOverride || changedFromBase) {
+                colors.set(picker.key, currentColor);
+            }
+        });
+        return colors;
+    }
+}
+
+class LinkColorsCardSettings extends FormattingSettingsCard {
+    private colorPickers: KeyedColorPicker[];
+
+    constructor() {
+        super();
+        this.colorPickers = VisualFormattingSettingsModel.linkColorEntries.map((entry) => new KeyedColorPicker(entry));
+        this.slices = this.colorPickers;
+        this.visible = this.colorPickers.length > 0;
+    }
+
+    name: string = "linkColors";
+    displayName: string = "Link colors";
+    slices: Array<FormattingSettingsSlice> = [];
+
+    getColorMap(): Map<string, string> {
+        const colors = new Map<string, string>();
+        this.colorPickers.forEach((picker) => {
+            const currentColor = picker.value?.value;
+            if (!currentColor) {
+                return;
+            }
+
+            const changedFromBase = currentColor.toLowerCase() !== picker.baseColor.toLowerCase();
+            if (picker.hasOverride || changedFromBase) {
+                colors.set(picker.key, currentColor);
+            }
+        });
+        return colors;
+    }
 }
 
 class AdvancedCardSettings extends FormattingSettingsCard {
@@ -395,7 +495,7 @@ class AdvancedCardSettings extends FormattingSettingsCard {
     labelColumnReserve = new formattingSettings.Slider({
         name: "labelColumnReserve",
         displayName: "Label column reserve",
-        value: 180
+        value: 24
     });
 
     name: string = "advanced";
@@ -404,11 +504,21 @@ class AdvancedCardSettings extends FormattingSettingsCard {
 }
 
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
+    public static nodeColorEntries: DynamicColorEntry[] = [];
+    public static linkColorEntries: DynamicColorEntry[] = [];
+
+    public static setDynamicColorEntries(nodeEntries: DynamicColorEntry[], linkEntries: DynamicColorEntry[]): void {
+        this.nodeColorEntries = nodeEntries;
+        this.linkColorEntries = linkEntries;
+    }
+
     layoutCard = new LayoutCardSettings();
     nodesCard = new NodesCardSettings();
     linksCard = new LinksCardSettings();
     labelsCard = new LabelsCardSettings();
     colorsCard = new ColorsCardSettings();
+    nodeColorsCard = new NodeColorsCardSettings();
+    linkColorsCard = new LinkColorsCardSettings();
     advancedCard = new AdvancedCardSettings();
 
     cards = [
@@ -417,6 +527,8 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
         this.linksCard,
         this.labelsCard,
         this.colorsCard,
+        this.nodeColorsCard,
+        this.linkColorsCard,
         this.advancedCard
     ];
 }

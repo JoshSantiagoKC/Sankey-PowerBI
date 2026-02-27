@@ -43,7 +43,7 @@
                     }
                 },
                 "columnSpacing": {
-                    "displayName": "Column spacing",
+                    "displayName": "Row spacing",
                     "type": {
                         "numeric": true
                     }
@@ -326,8 +326,44 @@
         "colors": {
             "displayName": "Colors",
             "properties": {
+                "showBackground": {
+                    "displayName": "Show background",
+                    "type": {
+                        "bool": true
+                    }
+                },
                 "backgroundColor": {
                     "displayName": "Background",
+                    "type": {
+                        "fill": {
+                            "solid": {
+                                "color": true
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "nodeColors": {
+            "displayName": "Node colors",
+            "properties": {
+                "fill": {
+                    "displayName": "Color",
+                    "type": {
+                        "fill": {
+                            "solid": {
+                                "color": true
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "linkColors": {
+            "displayName": "Link colors",
+            "properties": {
+                "fill": {
+                    "displayName": "Color",
                     "type": {
                         "fill": {
                             "solid": {
